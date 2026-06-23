@@ -207,6 +207,7 @@ def main():
     score=Score()
     beams=[]
     explo = []
+    
     while True:
         for event in pg.event.get():
             if event.type == pg.QUIT:
