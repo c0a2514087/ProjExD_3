@@ -101,7 +101,31 @@ class Score:
     def update(self, screen):
         # スコアの数値が変わるため、毎フレーム再描画して画像を更新する
         self.img = self.fonto.render(f"スコア:{self.score}", 0, self.color)
-        screen.blit(self.img, self.rect)  
+        screen.blit(self.img, self.rect) 
+
+class Explosion:
+    """
+    爆発に関するクラス
+    """
+    def __init__(self, bomb):
+        """
+        爆発エフェクトを生成
+        """
+        img = pg.image.load("fig/explosion.gif")
+        # 元の画像と、上下左右を反転させた画像の2枚をリストに持つ
+        self.imgs = [img, pg.transform.flip(img, True, True)]
+
+        self.rct = self.imgs[0].get_rect()
+        self.rct.center = bomb.rct.center       # 爆発した爆弾と全く同じ位置に表示
+        self.life = 20      # 爆発エフェクトを表示する時間（フレーム数）
+
+    def update(self, screen):
+        self.life -= 1 # 1フレームごとに寿命を減らす
+        if self.life > 0:
+            # 【難しい点】self.life % 2 (2で割った余り) は「1, 0, 1, 0...」と交互に変化する
+            # これをインデックスにすることで、通常画像と反転画像が交互に描画され、チカチカするアニメーションになる
+            self.img = self.imgs[self.life % 2]
+            screen.blit(self.img, self.rct) 
 class Beam:
     """
     こうかとんが放つビームに関するクラス
@@ -174,6 +198,7 @@ def main():
     tmr = 0
     score=Score()
     beams=[]
+    explo = []
     while True:
         for event in pg.event.get():
             if event.type == pg.QUIT:
@@ -192,6 +217,9 @@ def main():
         for bomb in bombs:
             bomb.update(screen)
 
+        for ex in explo:
+            ex.update(screen)
+
         beams = [b for b in beams if b.rct.right < WIDTH]
         
         for bomb in bombs:
@@ -208,6 +236,7 @@ def main():
             for i, bomb in enumerate(bombs):
                 if beam is not None and bomb is not None:
                     if beam.rct.colliderect(bomb.rct):
+                        explo.append(Explosion(bomb))
                         beams[j] = None  # 当たったビームを消去フラグ
                         bombs[i] = None  # 当たったボムを消去フラグ
                         bird.change_img(6, screen) # こうかとんを喜ぶ顔にする
@@ -222,6 +251,7 @@ def main():
         # 当たってNoneになった爆弾をリストから完全に除外する
         bombs = [bomb for bomb in bombs if bomb is not None]
 
+        explo = [ex for ex in explo if ex.life > 0]
 
         # リストにあるすべてのビームの位置を更新して描画
 
