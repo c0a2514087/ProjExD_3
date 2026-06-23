@@ -173,38 +173,58 @@ def main():
     clock = pg.time.Clock()
     tmr = 0
     score=Score()
+    beams=[]
     while True:
         for event in pg.event.get():
             if event.type == pg.QUIT:
                 return
             if event.type == pg.KEYDOWN and event.key == pg.K_SPACE:
                 # スペースキー押下でBeamクラスのインスタンス生成
-                beam = Beam(bird)            
+                beams.append(Beam(bird))            
         screen.blit(bg_img, [0, 0])
-        for bomb in bombs:
-            if bird.rct.colliderect(bomb.rct):
-                # ゲームオーバー時に，こうかとん画像を切り替え，1秒間表示させる
-                bird.change_img(8, screen)
-                pg.display.update()
-                time.sleep(1)
-                return
-        for i, bomb in enumerate(bombs):
-            if beam is not None:
-                if beam.rct.colliderect(bomb.rct):
-                    beam = None
-                    bombs[i]= None
-                    bird.change_img(6, screen) # こうかとんを喜ぶ顔(6番)にする
-                    score.score += 1 # スコアアップ
-                    pg.display.update()
-        # 当たってNoneになった爆弾をリストから完全に除外する
-        bombs = [bomb for bomb in bombs if bomb is not None]
 
         key_lst = pg.key.get_pressed()
         bird.update(key_lst, screen)
-        if beam is not None:
+
+        for beam in beams:
             beam.update(screen)
+
         for bomb in bombs:
             bomb.update(screen)
+
+        beams = [b for b in beams if b.rct.right < WIDTH]
+        
+        for bomb in bombs:
+            if bird.rct.colliderect(bomb.rct):
+                fonto = pg.font.Font(None, 80)
+                txt = fonto.render("Game Over", True, (255, 0, 0))
+                screen.blit(txt, [WIDTH//2-150, HEIGHT//2])
+                bird.change_img(8, screen) # やられた顔
+                pg.display.update()
+                time.sleep(1)
+                return
+                        
+        for j, beam in enumerate(beams):
+            for i, bomb in enumerate(bombs):
+                if beam is not None and bomb is not None:
+                    if beam.rct.colliderect(bomb.rct):
+                        beams[j] = None  # 当たったビームを消去フラグ
+                        bombs[i] = None  # 当たったボムを消去フラグ
+                        bird.change_img(6, screen) # こうかとんを喜ぶ顔にする
+                        score.score += 1 # スコアアップ
+                        pg.display.update()
+
+
+        # beamsのリストから「Noneではないもの」だけを取り出して新しいリストを作る（これでNoneが削除される）
+        beams = [b for b in beams if b is not None]     
+        # 画面の右端（WIDTH）より左側にあるビームだけを残す（画面外に出たビームの削除）
+ 
+        # 当たってNoneになった爆弾をリストから完全に除外する
+        bombs = [bomb for bomb in bombs if bomb is not None]
+
+
+        # リストにあるすべてのビームの位置を更新して描画
+
         score.update(screen)
         pg.display.update()
         tmr += 1
