@@ -3,6 +3,7 @@ import random
 import sys
 import time
 import pygame as pg
+import math
 
 
 WIDTH = 1100  # ゲームウィンドウの幅
@@ -29,17 +30,20 @@ class Bird:
     """
     ゲームキャラクター（こうかとん）に関するクラス
     """
-    delta = {  # 押下キーと移動量の辞書
+    delta = {  # 押下キーと移動量の辞書 (キー: (横移動, 縦移動))
         pg.K_UP: (0, -5),
         pg.K_DOWN: (0, +5),
         pg.K_LEFT: (-5, 0),
         pg.K_RIGHT: (+5, 0),
     }
+    # 画像の読み込みとサイズ調整 (0度回転、0.9倍に縮小)
     img0 = pg.transform.rotozoom(pg.image.load("fig/3.png"), 0, 0.9)
-    img = pg.transform.flip(img0, True, False)  # デフォルトのこうかとん（右向き）
-    imgs = {  # 0度から反時計回りに定義
+    img = pg.transform.flip(img0, True, False)  # 元画像が左向きのため、右向きに反転
+
+    # こうかとんが移動する「8方向」に応じた画像を辞書で定義
+    imgs = {  
         (+5, 0): img,  # 右
-        (+5, -5): pg.transform.rotozoom(img, 45, 0.9),  # 右上
+        (+5, -5): pg.transform.rotozoom(img, 45, 0.9),  # 右上 (右向き画像を反時計回りに45度)
         (0, -5): pg.transform.rotozoom(img, 90, 0.9),  # 上
         (-5, -5): pg.transform.rotozoom(img0, -45, 0.9),  # 左上
         (-5, 0): img0,  # 左
@@ -51,17 +55,15 @@ class Bird:
     def __init__(self, xy: tuple[int, int]):
         """
         こうかとん画像Surfaceを生成する
-        引数 xy：こうかとん画像の初期位置座標タプル
         """
-        self.img = __class__.imgs[(+5, 0)]
+        self.img = __class__.imgs[(+5, 0)] # 初期状態は右向き
         self.rct: pg.Rect = self.img.get_rect()
         self.rct.center = xy
+        self.dire = (+5, 0) # こうかとんの現在の「向き（速度ベクトル）」を保持する変数
 
     def change_img(self, num: int, screen: pg.Surface):
         """
-        こうかとん画像を切り替え，画面に転送する
-        引数1 num：こうかとん画像ファイル名の番号
-        引数2 screen：画面Surface
+        こうかとん画像を切り替え，画面に転送する（やられた時など）
         """
         self.img = pg.transform.rotozoom(pg.image.load(f"fig/{num}.png"), 0, 0.9)
         screen.blit(self.img, self.rct)
@@ -69,19 +71,22 @@ class Bird:
     def update(self, key_lst: list[bool], screen: pg.Surface):
         """
         押下キーに応じてこうかとんを移動させる
-        引数1 key_lst：押下キーの真理値リスト
-        引数2 screen：画面Surface
         """
-        sum_mv = [0, 0]
+        sum_mv = [0, 0] # [横方向の合計移動量, 縦方向の合計移動量]
         for k, mv in __class__.delta.items():
-            if key_lst[k]:
+            if key_lst[k]: # 押されているキーに対応する移動量を加算
                 sum_mv[0] += mv[0]
                 sum_mv[1] += mv[1]
-        self.rct.move_ip(sum_mv)
-        if check_bound(self.rct) != (True, True):
-            self.rct.move_ip(-sum_mv[0], -sum_mv[1])
-        if not (sum_mv[0] == 0 and sum_mv[1] == 0):
-            self.img = __class__.imgs[tuple(sum_mv)]
+        self.rct.move_ip(sum_mv) # 実際にこうかとんの位置を移動させる
+
+        if sum_mv != [0, 0]:        # 【難しい点】何もキーを押していない時以外、最新の移動方向を保存
+            self.dire = tuple(sum_mv) # リストをタプルに変換してビームの飛ぶ方向に利用する
+
+        if check_bound(self.rct) != (True, True): # 画面外に出てしまったら
+            self.rct.move_ip(-sum_mv[0], -sum_mv[1]) # 移動した分を戻す（壁にぶつかって止まる表現）
+        
+        if not (sum_mv[0] == 0 and sum_mv[1] == 0): # 移動中であれば
+            self.img = __class__.imgs[tuple(sum_mv)] # 移動方向に対応した画像に切り替える
         screen.blit(self.img, self.rct)
 
 class Score:
@@ -127,28 +132,31 @@ class Explosion:
             self.img = self.imgs[self.life % 2]
             screen.blit(self.img, self.rct) 
 class Beam:
-    """
-    こうかとんが放つビームに関するクラス
-    """
-    def __init__(self, bird:"Bird"):
-        """
-        ビーム画像Surfaceを生成する
-        引数 bird：ビームを放つこうかとん（Birdインスタンス）
-        """
-        self.img = pg.image.load(f"fig/beam.png")
+    def __init__(self, bird: "Bird"):
+        # 元の画像を base_img として保持しておく（劣化防止のため）
+        self.base_img = pg.image.load(f"fig/beam.png")
+        self.img = self.base_img
         self.rct = self.img.get_rect()
-        self.rct.centery = bird.rct.centery #ビームの中心縦座標＝効果トンの中心座標
-        self.rct.left = bird.rct.right #ビームの左＝効果トンの右座標
-        self.vx, self.vy = +5, 0
+        
+        self.vx, self.vy = bird.dire
+        
+        # 初期位置の計算（ご提示のコードの通り）
+        self.rct.centerx = bird.rct.centerx + bird.rct.width * self.vx / 5
+        self.rct.centery = bird.rct.centery + bird.rct.height * self.vy / 5
 
     def update(self, screen: pg.Surface):
-        """
-        ビームを速度ベクトルself.vx, self.vyに基づき移動させる
-        引数 screen：画面Surface
-        """
+
+        # 速度ベクトルが変化したので、角度を再計算して画像を回転
+        theta = math.atan2(-self.vy, self.vx)
+        angle = math.degrees(theta)
+        
+        # 劣化を防ぐため、必ず base_img から回転させる
+        self.img = pg.transform.rotozoom(self.base_img, angle, 1.0)
+        self.rct = self.img.get_rect(center=self.rct.center) # 中心を維持してRect更新
+
         if check_bound(self.rct) == (True, True):
             self.rct.move_ip(self.vx, self.vy)
-            screen.blit(self.img, self.rct)    
+            screen.blit(self.img, self.rct) 
 
 
 class Bomb:
@@ -220,7 +228,7 @@ def main():
         for ex in explo:
             ex.update(screen)
 
-        beams = [b for b in beams if b.rct.right < WIDTH]
+        beams = [b for b in beams if 0 <= b.rct.right and b.rct.left <= WIDTH and 0 <= b.rct.bottom and b.rct.top <= HEIGHT]
         
         for bomb in bombs:
             if bird.rct.colliderect(bomb.rct):
