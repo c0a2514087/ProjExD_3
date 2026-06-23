@@ -84,7 +84,24 @@ class Bird:
             self.img = __class__.imgs[tuple(sum_mv)]
         screen.blit(self.img, self.rct)
 
+class Score:
+    """
+    スコア表示クラス
+    """
+    def __init__(self):
+        # フォントの設定（PCにインストールされているフォントを指定）
+        self.fonto = pg.font.SysFont("hgp創英角ﾎﾟｯﾌﾟ体", 30)
+        self.color = (0, 0, 255) # 文字の色（青）
+        self.score = 0
+        # 文字列を画像（Surface）に変換する
+        self.img = self.fonto.render(f"スコア：{self.score}", 0, self.color)
+        self.rect = self.img.get_rect()
+        self.rect.center = (100, 600) # 左下に配置
 
+    def update(self, screen):
+        # スコアの数値が変わるため、毎フレーム再描画して画像を更新する
+        self.img = self.fonto.render(f"スコア:{self.score}", 0, self.color)
+        screen.blit(self.img, self.rect)  
 class Beam:
     """
     こうかとんが放つビームに関するクラス
@@ -155,6 +172,7 @@ def main():
     beam = None  # ゲーム初期化時にはビームは存在しない
     clock = pg.time.Clock()
     tmr = 0
+    score=Score()
     while True:
         for event in pg.event.get():
             if event.type == pg.QUIT:
@@ -175,6 +193,9 @@ def main():
                 if beam.rct.colliderect(bomb.rct):
                     beam = None
                     bombs[i]= None
+                    bird.change_img(6, screen) # こうかとんを喜ぶ顔(6番)にする
+                    score.score += 1 # スコアアップ
+                    pg.display.update()
         # 当たってNoneになった爆弾をリストから完全に除外する
         bombs = [bomb for bomb in bombs if bomb is not None]
 
@@ -184,6 +205,7 @@ def main():
             beam.update(screen)
         for bomb in bombs:
             bomb.update(screen)
+        score.update(screen)
         pg.display.update()
         tmr += 1
         clock.tick(50)
